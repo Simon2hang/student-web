@@ -1,0 +1,218 @@
+---
+title: "Can Better Machine Learning Actually Predict Stock Returns?"
+author: "Simon Zhang"
+date: today
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+Predicting stock returns is one of the most tempting applications of machine learning. If a model can identify even small patterns in future returns, those predictions might be useful for portfolio selection.
+
+In the original experiment, I used **XGBoost** to predict future 20-day stock returns for a diversified group of large U.S. companies. The model used signals such as momentum, volatility, short-term reversal, and market-adjusted returns. The data before 2024 were used for training, while observations from 2024 onward were kept as an out-of-sample test period.
+
+The baseline model already used a nonlinear machine-learning method, but I wanted to see whether adding more information and tuning the model could improve its predictions.
+
+# Improving the Model
+
+The improved model kept the original features but added several new signals:
+
+- 3-month volatility
+- 10-day return
+- distance from the 3-month moving average
+- recent trading volume relative to its 1-month average
+
+I also added a separate validation period in the second half of 2023. Several XGBoost parameter combinations were tested on this validation sample, and the best one was selected before evaluating the final model on the 2024-and-later test data.
+
+This is important because choosing parameters based on the test set would make the reported out-of-sample performance too optimistic.
+
+# Did the Improved Model Predict Returns Better?
+
+To evaluate predictive accuracy, I compared three approaches:
+
+1. A simple benchmark that always predicts a future return of zero.
+2. The baseline XGBoost model.
+3. The improved XGBoost model.
+
+```{r}
+#| label: prediction-error
+#| echo: false
+#| out-width: "95%"
+#| fig-align: center
+#| fig-cap: "Out-of-sample MAE and RMSE for the benchmark, baseline XGBoost, and improved XGBoost models."
+
+knitr::include_graphics(
+  "figures/model_error_comparison.png"
+)
+```
+
+The result was not what I expected.
+
+The zero-return benchmark actually produced the lowest prediction errors. Its RMSE was approximately **0.0900**, compared with **0.0936** for the baseline XGBoost model and **0.0940** for the improved model.
+
+The same pattern appears when using out-of-sample \(R^2\) relative to the zero-return benchmark:
+
+$$
+R^2_{\text{Baseline}} = -0.081
+$$
+
+
+$$
+R^2_{\text{Improved}} = -0.090
+$$
+
+A negative value means the model produced larger squared prediction errors than simply predicting zero every time.
+
+The improved model therefore did not improve point prediction accuracy.
+
+# Why Is Predicting Returns So Difficult?
+
+The scatterplots make the problem even clearer.
+
+```{r}
+#| label: predicted-realized
+#| echo: false
+#| out-width: "100%"
+#| fig-align: center
+#| fig-cap: "Predicted and realized 20-day returns for the baseline and improved models."
+
+knitr::include_graphics(
+  "figures/predicted_vs_actual.png"
+)
+```
+
+If either model predicted returns well, there should be a strong positive relationship between predicted and realized returns.
+
+Instead, both plots look close to a cloud of points with only a slight upward slope.
+
+The correlation between predicted and realized returns was only about **0.033** for the baseline model and **0.057** for the improved model.
+
+Directional accuracy was also almost identical:
+
+- Baseline XGBoost: **52.52%**
+- Improved XGBoost: **52.49%**
+
+This is only slightly above 50%.
+
+One reason stock returns are difficult to predict is that prices respond quickly to new information. A model may learn historical relationships between momentum, volatility, and future returns, but those relationships can be weak, unstable, or different in a new market environment.
+
+Adding more features does not automatically solve this problem. It may simply give the model more opportunities to fit patterns that do not persist out of sample.
+
+# Poor Prediction Does Not Necessarily Mean a Poor Ranking
+
+The prediction results look disappointing, but investment decisions do not necessarily require an exact forecast.
+
+A portfolio manager may care more about whether the model can correctly **rank stocks relative to each other**.
+
+To test this, I used each XGBoost model to rank stocks at the beginning of each month. The strategy selected the ten stocks with the highest predicted 20-day returns and rebalanced monthly.
+
+I then compared the two machine-learning portfolios with a passive investment in the S&P 500 ETF, SPY.
+
+```{r}
+#| label: cumulative-return
+#| echo: false
+#| out-width: "95%"
+#| fig-align: center
+#| fig-cap: "Growth of $1 for the baseline XGBoost portfolio, improved XGBoost portfolio, and SPY during the out-of-sample period."
+
+knitr::include_graphics(
+  "figures/backtest_cumulative_return.png"
+)
+```
+
+The result is very different from the prediction-error comparison.
+
+Over this historical test period, both XGBoost portfolios substantially outperformed SPY.
+
+The baseline portfolio produced a total return of about **383%**, while the improved portfolio produced about **561%**. SPY returned approximately **56%** over the same period.
+
+At first glance, this seems to suggest that the improved model was clearly better.
+
+However, return alone does not tell the whole story.
+
+# Higher Return, but Also Higher Risk
+
+The improved model achieved the highest cumulative return, but it also took substantially more risk.
+
+Its annualized volatility was approximately **46.2%**, compared with **28.8%** for the baseline portfolio and **11.3%** for SPY.
+
+The improved portfolio also experienced a maximum drawdown of approximately **31.9%**, compared with **11.5%** for the baseline strategy.
+
+When performance is adjusted for risk, the ranking changes.
+
+```{r}
+#| label: sharpe-ratio
+#| echo: false
+#| out-width: "90%"
+#| fig-align: center
+#| fig-cap: "Annualized Sharpe ratios for the two machine-learning portfolios and SPY."
+
+knitr::include_graphics(
+  "figures/sharpe_comparison.png"
+)
+```
+
+The baseline model achieved the highest Sharpe ratio:
+
+$$
+\text{Baseline Sharpe} = 2.10
+$$
+
+compared with:
+
+$$
+\text{Improved Sharpe} = 1.69
+$$
+
+and:
+
+$$
+\text{SPY Sharpe} = 1.45.
+$$
+
+This means that the additional features and tuning increased raw returns in this backtest, but they did not improve risk-adjusted performance.
+
+# What Did the Improved Model Actually Improve?
+
+The answer depends on what we mean by "improve."
+
+If the goal is to predict the exact future return of each stock, the improved model did not help. Both XGBoost models performed worse than the simple zero-return benchmark based on RMSE.
+
+If the goal is portfolio construction, the results are more interesting. The models appear to contain enough ranking information to select stocks that performed well during this particular historical period.
+
+However, even here, the improved model is not clearly superior. It produced higher returns, but also much higher volatility and drawdowns. The simpler baseline model had the better Sharpe ratio.
+
+# Limitations
+
+These results should not be interpreted as evidence that XGBoost can reliably beat the stock market.
+
+This is a simplified historical backtest. It does not fully account for:
+
+- transaction costs and bid-ask spreads
+- taxes
+- liquidity constraints
+- portfolio concentration
+- model-selection and data-mining risk
+- changes in market conditions over time
+
+The results also come from one particular stock universe and one out-of-sample period. A strategy that performed well from 2024 onward may not perform similarly in another market environment.
+
+# Takeaway
+
+My attempt to improve the XGBoost model produced an important negative result: **more features and parameter tuning did not improve out-of-sample return prediction**.
+
+Both machine-learning models had negative out-of-sample $R^2$ relative to a simple zero-return benchmark, and their directional accuracy was only around 52.5%.
+
+At the same time, the portfolio backtest shows that prediction accuracy and investment usefulness are not necessarily the same thing. A model can be poor at predicting the exact magnitude of returns while still providing some useful information for ranking stocks.
+
+The improved model generated the highest raw return, but it also created much greater risk. The baseline model ultimately delivered the best risk-adjusted performance.
+
+The main lesson is that a more complicated machine-learning model is not automatically a better investment model. For stock prediction, out-of-sample testing and economic performance matter much more than model complexity alone.
