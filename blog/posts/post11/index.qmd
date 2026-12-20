@@ -1,0 +1,137 @@
+---
+title: "Why Does Inflation Rise After the Fed Raises Interest Rates?"
+subtitle: "Exploring the Price Puzzle Through a Bayesian Structural VAR"
+author: "Hangjun Zhang"
+date: "2026-12-19"
+image: "figures/impulse_response.png"
+format:
+  html:
+    toc: false
+    code-fold: true
+    fig-align: center
+---
+
+The Federal Reserve raises interest rates to fight inflation. Higher borrowing costs discourage spending and investment, which should eventually reduce inflationary pressure.
+
+But what if inflation actually rises after an unexpected rate hike?
+
+Using more than four decades of U.S. macroeconomic data, I found that an unexpected 25-basis-point increase in the federal funds rate was followed by a short-term increase in both inflation and industrial production growth.
+
+The result raises an important question about how economists measure the effects of monetary policy.
+
+## Four Decades of Economic Change
+
+My analysis uses 489 monthly observations from January 1985 to September 2025, covering three macroeconomic indicators obtained from the Federal Reserve Board and Federal Reserve Economic Data (FRED).
+
+- **Industrial Production Index:** A measure of real economic activity.
+- **Consumer Price Index (CPI):** A measure of consumer prices.
+- **Federal Funds Rate:** An indicator of monetary policy conditions.
+
+![Figure 1. U.S. macroeconomic indicators from 1985 to 2025.](figures/macro_time_series.png){width=100%}
+
+The relationship between these variables is complicated. During the 2008 financial crisis and the COVID-19 pandemic, industrial production declined sharply while the Federal Reserve lowered interest rates. Beginning in 2022, interest rates increased rapidly as inflationary pressures intensified.
+
+These patterns illustrate a fundamental challenge. Monetary policy influences economic conditions, but economic conditions also influence monetary policy.
+
+How can we separate the two?
+
+## Identifying an Unexpected Rate Hike
+
+I estimated a Bayesian Structural Vector Autoregression (SVAR) with six monthly lags. Industrial production and CPI were converted into monthly growth rates using log differences, while the federal funds rate remained in levels.
+
+A reduced-form VAR allows each variable to depend on its own history and the past values of other variables.
+
+$$
+Y_t = c + A_1Y_{t-1} + \cdots + A_6Y_{t-6} + u_t
+$$
+
+However, unexpected movements in these variables may occur simultaneously. Correlated forecast errors make it difficult to determine which economic shock generated an observed movement.
+
+To identify a monetary policy shock, I used a Cholesky decomposition with the following ordering:
+
+1. Industrial production growth
+2. Inflation
+3. Federal funds rate
+
+This ordering assumes that the Federal Reserve can respond to economic developments within the same month, while industrial production and inflation respond to monetary policy shocks with a delay.
+
+## How Confident Are We in the Model?
+
+Estimating a VAR with multiple variables and lags introduces considerable parameter uncertainty. A Bayesian framework allows us to incorporate this uncertainty directly into the analysis.
+
+$$
+p(\theta \mid Y) \propto p(Y \mid \theta)p(\theta)
+$$
+
+The **prior** represents assumptions about the model parameters before observing the data. I used a Matrix Normal–Inverse Wishart prior that shrinks most coefficients toward zero, with stronger shrinkage for more distant lags.
+
+The **likelihood** measures how well different parameter values explain the observed data. Combining these produces the **posterior distribution**, which describes the updated uncertainty surrounding the parameters.
+
+I used Markov Chain Monte Carlo (MCMC) with Gibbs sampling to generate draws from the joint posterior distribution by repeatedly sampling from conditional distributions.
+
+Four independent chains were run for 3,000 iterations each. After discarding the first 1,000 iterations from each chain, 8,000 posterior draws remained.
+
+![Figure 2. MCMC trace plots for the lagged federal funds rate coefficients across four chains.](figures/mcmc_traceplots.png){width=100%}
+
+The four chains fluctuate around similar values without persistent trends.
+
+| Convergence Diagnostic | Result |
+|:---|---:|
+| Maximum R-hat | 1.0007 |
+| Minimum Bulk ESS | 6,884 |
+| Minimum Tail ESS | 7,029 |
+| Total Posterior Draws | 8,000 |
+
+An R-hat close to one indicates agreement across chains, while the high effective sample sizes suggest that the simulations provide substantial information about the posterior distributions.
+
+![Figure 3. Posterior distributions of the one-month lagged federal funds rate coefficient in each equation.](figures/posterior_distributions.png){width=100%}
+
+The distributions reveal different degrees of uncertainty across equations. Individual coefficients, however, capture only part of the economic relationship. To understand how a policy shock moves through the economy, we need to examine the entire system.
+
+## What Happens After an Unexpected Rate Hike?
+
+For each posterior draw, I calculated impulse response functions (IRFs) following an unexpected 25-basis-point increase in the federal funds rate over a 36-month horizon.
+
+![Figure 4. Impulse responses to an unexpected 25-basis-point monetary policy shock.](figures/impulse_response.png){width=100%}
+
+The dark blue lines represent posterior median responses. The shaded regions represent 68% and 95% credible intervals.
+
+Three findings stand out.
+
+**Inflation initially rises.** One month after the shock, monthly inflation increases by approximately 0.039 percentage points relative to the baseline, with a 95% credible interval between 0.013 and 0.064 percentage points. By the third month, the interval includes zero.
+
+**Industrial production growth also increases temporarily.** The estimated response reaches 0.197 percentage points in the first month. From the second month onward, the 95% credible interval includes zero.
+
+**Interest rates remain elevated.** The median federal funds rate response peaks at approximately 0.622 percentage points after twelve months and remains positive throughout the three-year horizon.
+
+## The Price Puzzle
+
+Why would inflation increase following monetary tightening?
+
+Economists have documented a related phenomenon known as the *Price Puzzle*. One possible explanation involves the information available to central banks.
+
+Imagine that the Federal Reserve anticipates an upcoming increase in energy prices. It raises interest rates in response. Inflation subsequently increases because of the underlying energy shock, even though monetary tightening may have prevented an even larger increase.
+
+A small VAR that excludes energy prices and inflation expectations could mistakenly attribute part of that inflationary pressure to monetary policy.
+
+[Bernanke, Boivin, and Eliasz (2005)](https://www.federalreserve.gov/pubs/feds/2004/200403/200403pap.pdf) discuss how incorporating a broader information set can help address this identification problem.
+
+## Takeaway
+
+The model identifies a short-lived positive inflation response following an unexpected interest rate increase. The evidence becomes considerably less conclusive over longer horizons.
+
+Does this mean that raising interest rates causes inflation?
+
+The results alone cannot establish that conclusion.
+
+Bayesian estimation helps quantify uncertainty, and MCMC diagnostics help assess whether the posterior has been sampled reliably. The economic interpretation still depends on the variables included and the assumptions used to identify structural shocks.
+
+**A model can estimate a relationship precisely while leaving the underlying economic mechanism uncertain.**
+
+---
+
+### Data Sources
+
+- [Federal Reserve Board — Industrial Production and Capacity Utilization](https://www.federalreserve.gov/releases/g17/)
+- [FRED — Consumer Price Index (CPIAUCSL)](https://fred.stlouisfed.org/series/CPIAUCSL)
+- [FRED — Effective Federal Funds Rate (FEDFUNDS)](https://fred.stlouisfed.org/series/FEDFUNDS)

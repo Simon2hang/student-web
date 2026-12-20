@@ -1,0 +1,192 @@
+---
+title: "Can We Predict Whether an F1 Driver Will Score Points?"
+author: "Simon Zhang"
+date: today
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+```{r}
+knitr::include_graphics(
+  "figures/image1.webp"
+)
+```
+
+Formula 1 races are highly uncertain. A driver may qualify well but lose positions because of strategy, reliability problems, weather, or incidents during the race. At the same time, starting position and recent team performance clearly contain useful information.
+
+This raises a practical prediction question:
+
+> **Can we predict whether an F1 driver will score championship points before the race starts?**
+
+I treat this as a binary classification problem. The target equals 1 if a driver scores points in a Grand Prix and 0 otherwise.
+
+The dataset contains Formula 1 race and qualifying results from **2022 through 2026**. Each observation represents one driver in one Grand Prix.
+
+The predictors include:
+
+- qualifying position
+- starting grid position
+- previous race result
+- recent average finishing position
+- recent average points
+- recent DNF rate
+- constructor recent points
+- constructor recent finishing position
+- circuit and constructor information
+
+Importantly, historical performance variables are lagged so that current-race outcomes are never used to predict the same race.
+
+# Train, Validation, and Test Design
+
+To avoid using future information when building the models, I split the data by season:
+
+- **2022–2024:** training
+- **2025:** validation and hyperparameter selection
+- **2026:** final out-of-sample test
+
+The 2026 season is not used to select variables or tune the XGBoost model.
+
+I compare three approaches.
+
+The first is a simple **grid-position benchmark**. Drivers are grouped according to where they start the race, and the historical scoring rate of each group becomes the predicted probability.
+
+The second model is **logistic regression**, which estimates the probability of scoring points using the full set of predictors.
+
+The third model is **XGBoost**, which can capture nonlinear relationships and interactions between variables. Several XGBoost parameter combinations are evaluated using the 2025 validation data, and the best specification is then refit using the full 2022–2025 sample.
+
+# Which Model Predicts Best?
+
+I evaluate the models on the untouched 2026 season using ROC-AUC, accuracy, and F1 score.
+
+```{r}
+#| label: model-performance
+#| echo: false
+#| out-width: "100%"
+#| fig-align: center
+#| fig-cap: "Out-of-sample performance of the grid-position benchmark, logistic regression, and XGBoost on the 2026 season."
+
+knitr::include_graphics(
+  "figures/model_performance_comparison.png"
+)
+```
+
+Both machine-learning models outperform the simple grid-position benchmark.
+
+The benchmark reaches a ROC-AUC of approximately **0.825**.
+
+Logistic regression improves this to **0.875**, while XGBoost achieves **0.867**.
+
+The pattern is similar for the other metrics. Logistic regression has an accuracy of about **0.802** and an F1 score of **0.772**, slightly higher than XGBoost at **0.794** accuracy and **0.766** F1.
+
+The differences are not large, but the result is interesting because the more complicated model does not win.
+
+I would therefore choose **logistic regression** as the final model. It performs slightly better out of sample and is also easier to explain.
+
+# What Matters Most to the Logistic Model?
+
+To understand the logistic model, I use permutation feature importance.
+
+The idea is to randomly shuffle one feature while leaving the others unchanged. If the model's ROC-AUC falls substantially, that feature must contain important predictive information.
+
+```{r}
+#| label: logistic-importance
+#| echo: false
+#| out-width: "95%"
+#| fig-align: center
+#| fig-cap: "Permutation feature importance for the logistic regression model."
+
+knitr::include_graphics(
+  "figures/logistic_feature_importance.png"
+)
+```
+
+The result is very clear.
+
+**Qualifying position is by far the most important predictor.**
+
+When qualifying position is randomly shuffled, ROC-AUC falls by roughly **0.14**, much more than for any other variable.
+
+Recent average points are the second most important feature, followed by constructor identity and recent constructor performance.
+
+This suggests that qualifying already summarizes a large amount of information about car performance and driver pace.
+
+However, qualifying is not the whole story. Recent driver form and constructor strength still provide additional predictive information beyond starting position alone.
+
+# Does XGBoost Learn the Same Pattern?
+
+I also examine feature importance from the XGBoost model.
+
+```{r}
+#| label: xgb-importance
+#| echo: false
+#| out-width: "95%"
+#| fig-align: center
+#| fig-cap: "Top XGBoost features ranked by gain."
+
+knitr::include_graphics(
+  "figures/xgb_feature_importance.png"
+)
+```
+
+XGBoost reaches almost the same conclusion.
+
+Qualifying position accounts for roughly **59% of total feature importance by gain**, making it the dominant variable.
+
+The next most important variables include constructor recent points, recent average driver points, recent average finishing position, and constructor recent finishing performance.
+
+The fact that two very different models identify similar predictors makes the interpretation more convincing.
+
+The model is not simply learning the identity of famous drivers or teams. Much of the predictive signal comes from information available immediately before the race, especially qualifying performance and recent competitive form.
+
+# Why Not Choose XGBoost?
+
+XGBoost is more flexible than logistic regression. It can automatically learn nonlinear relationships and interactions.
+
+However, greater complexity only matters if it improves prediction.
+
+In this case, it does not.
+
+XGBoost performs slightly worse than logistic regression on ROC-AUC, accuracy, and F1 score. The differences are small, but there is no clear predictive benefit from choosing the more complicated model.
+
+For this problem, logistic regression offers a better balance between **predictive performance and interpretability**.
+
+# Limitations
+
+This analysis still simplifies the actual uncertainty of Formula 1 racing.
+
+The model does not fully capture information such as:
+
+- race-day weather
+- tyre strategy
+- pit-stop execution
+- mechanical failures
+- safety cars
+- collisions
+- in-race pace
+
+Many of these factors are difficult or impossible to know before the race begins.
+
+The model should therefore be interpreted as predicting the probability of scoring points based on **pre-race information**, not predicting every event that may occur during the race.
+
+# Takeaway
+
+Machine learning improves the prediction of whether an F1 driver will score points compared with a simple grid-position benchmark.
+
+However, the most complicated model is not necessarily the best.
+
+Logistic regression slightly outperforms XGBoost on the untouched 2026 test season while being much easier to interpret.
+
+The most important result is also very intuitive: **qualifying position dominates the prediction of race points**.
+
+At the same time, recent driver performance and constructor strength still matter. This explains why simply looking at the starting grid is useful, but not enough to capture all of the information available before a race.
+
+For this prediction problem, I would ultimately choose logistic regression because it provides the best combination of out-of-sample performance, simplicity, and interpretability.
